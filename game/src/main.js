@@ -10,8 +10,8 @@ import { BEST_KEY, SHIP, STEP } from './config.js';
 import { createRandom } from './random.js';
 import { createWorld, EVENT_ANOMALY, EVENT_HIT, EVENT_OVER, EVENT_POD, EVENT_SELL, EVENT_SURVEY } from './world.js';
 import {
-  ACTION_BUY_1, ACTION_BUY_2, ACTION_BUY_3, ACTION_BUY_4, ACTION_CLEAR_WAYPOINT, ACTION_CONFIRM,
-  ACTION_MAP, ACTION_PAUSE, ACTION_SHOP, createInput,
+  ACTION_BUY_1, ACTION_BUY_2, ACTION_BUY_3, ACTION_BUY_4, ACTION_BUY_5, ACTION_CLEAR_WAYPOINT,
+  ACTION_CONFIRM, ACTION_MAP, ACTION_PAUSE, ACTION_SHOP, createInput,
 } from './input.js';
 import { createRenderer, SCREEN_OVER, SCREEN_PAUSED, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 import { pilotControl, stageShot } from './shots.js';
@@ -20,9 +20,9 @@ import {
   RESULT_BOUGHT, RESULT_MAXED, RESULT_NO_CREDITS, RESULT_NOT_DOCKED, UPGRADES,
 } from './upgrades.js';
 
-/** Which shipyard line each buy key maps to, in 1–4 order. */
-const BUY_KEYS = ['cargo', 'tank', 'plating', 'drive'];
-const BUY_FLAGS = [ACTION_BUY_1, ACTION_BUY_2, ACTION_BUY_3, ACTION_BUY_4];
+/** Which shipyard line each buy key maps to, in 1–5 order. */
+const BUY_KEYS = ['cargo', 'tank', 'plating', 'drive', 'magnet'];
+const BUY_FLAGS = [ACTION_BUY_1, ACTION_BUY_2, ACTION_BUY_3, ACTION_BUY_4, ACTION_BUY_5];
 
 /** The longest frame the loop catches up on; a longer stall (a hidden tab) is dropped, not replayed. */
 const MAX_FRAME = 0.25;
@@ -119,7 +119,7 @@ function runGame() {
         announce('No shipyard in range. Dock at a station to open it.');
       } else {
         world.state.shopOpen = !world.state.shopOpen;
-        if (world.state.shopOpen) announce('Shipyard open. Press 1 to 4 to buy.');
+        if (world.state.shopOpen) announce('Shipyard open. Press 1 to 5 to buy.');
         else announce('Shipyard closed.');
       }
     } else if (actions & ACTION_PAUSE && screen === SCREEN_PLAY && !world.state.mapOpen) {

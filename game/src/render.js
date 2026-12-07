@@ -318,6 +318,38 @@ export function createRenderer(canvas) {
     }
   }
 
+  /**
+   * Impact warning: when a rock is close and its drift carries it toward the ship, draw a
+   * pulsing hazard ring so a strike is never a surprise. Pure display — the rules in
+   * world.js stay untouched.
+   */
+  function drawImpactWarning(state) {
+    const ship = state.ship;
+    let worst = null;
+    let worstScore = 0;
+    for (const rock of state.asteroids) {
+      const dx = rock.x - ship.x;
+      const dy = rock.y - ship.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance > 300) continue;
+      const closing = -(dx * rock.vx + dy * rock.vy) / Math.max(1, distance);
+      if (closing <= 0) continue;
+      const score = closing * (1 - distance / 300);
+      if (score > worstScore) { worstScore = score; worst = rock; }
+    }
+    if (!worst) return;
+    const pulse = 0.55 + 0.45 * Math.sin(state.elapsed * 9);
+    context.globalAlpha = pulse;
+    context.strokeStyle = PALETTE.danger;
+    context.lineWidth = 2;
+    context.beginPath();
+    context.arc(ship.x, ship.y, SHIP.radius + 16, 0, TAU);
+    context.stroke();
+    context.globalAlpha = 1;
+    context.textBaseline = 'alphabetic';
+    text('IMPACT', ship.x, ship.y - SHIP.radius - 26, 14, PALETTE.danger, 'center');
+  }
+
   function drawWorld(state, thrusting) {
     context.fillStyle = PALETTE.deep;
     context.fillRect(camera.x - 40, camera.y - 40, VIEW.width + 80, VIEW.height + 80);
@@ -330,6 +362,7 @@ export function createRenderer(canvas) {
     for (const pod of state.pods) drawPod(pod, state.elapsed);
     drawShip(state, thrusting);
     drawPodCompass(state);
+    drawImpactWarning(state);
   }
 
   function drawHud(state) {
@@ -439,9 +472,17 @@ export function createRenderer(canvas) {
     text(prompt, VIEW.width / 2, y + height - 38, 23, PALETTE.credit, 'center');
   }
 
-  const SHOP_KEYS = ['cargo', 'tank', 'plating', 'drive'];
+  /** Per-shipyard-line bonus label, shown under each shop row. */
+  const SHOP_BONUS = {
+    cargo: '+12 / hold',
+    tank: '+30 / tank',
+    plating: '+30 / hull',
+    drive: '+15% / thrust',
+    magnet: '+40% / scoop',
+  };
+  const SHOP_KEYS = ['cargo', 'tank', 'plating', 'drive', 'magnet'];
 
-  /** The shipyard panel, shown while docked and open: four lines, price green when affordable. */
+  /** The shipyard panel, shown while docked and open: five lines, price green when affordable. */
   function drawShop(state) {
     const height = 120 + SHOP_KEYS.length * 46 + 70;
     const width = 560;
@@ -463,10 +504,10 @@ export function createRenderer(canvas) {
       const affordable = price !== null && state.credits >= price;
       const right = price === null ? 'MAX' : `${price} cr`;
       text(`${i + 1}  ${spec.name}`, x + 40, y + 138 + i * 46, 21, PALETTE.text, 'left');
-      text(`lv ${level} · +${key === 'cargo' ? 12 : key === 'tank' ? 30 : key === 'plating' ? 30 : 15}/${key === 'cargo' ? 'hold' : key === 'tank' ? 'tank' : key === 'plating' ? 'hull' : 'thrust'}`, x + 40, y + 162 + i * 46, 14, PALETTE.muted, 'left');
+      text(`lv ${level} · ${SHOP_BONUS[key]}`, x + 40, y + 162 + i * 46, 14, PALETTE.muted, 'left');
       text(right, x + width - 40, y + 152 + i * 46, 21, price === null ? PALETTE.dim : affordable ? PALETTE.shopOk : PALETTE.shopPoor, 'right');
     }
-    text('1–4 buy · B close', VIEW.width / 2, y + height - 26, 18, PALETTE.credit, 'center');
+    text('1–5 buy · B close', VIEW.width / 2, y + height - 26, 18, PALETTE.credit, 'center');
   }
 
   const TITLE_LINES = [

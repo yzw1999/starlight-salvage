@@ -26,6 +26,11 @@ export const UPGRADES = {
     blurb: ' pushes 15% harder, raises top speed, and widens the scanner 40% per level.',
     prices: [130, 300, 560],
   },
+  magnet: {
+    name: 'Salvage Magnet',
+    blurb: ' pulls pods in from 40% further away per level.',
+    prices: [80, 190, 380],
+  },
 };
 
 export const MAX_LEVEL = 3;
@@ -39,6 +44,7 @@ export const BONUS = {
   driveThrust: 0.15,
   driveSpeed: 0.08,
   driveScan: 0.4,
+  magnet: 0.4,
 };
 
 export const RESULT_BOUGHT = 0;
@@ -79,6 +85,11 @@ export function speedFactor(state) {
 /** Survey reach in pixels beyond a body's radius, sensors included. */
 export function surveyRange(state) {
   return Math.round(110 * (1 + BONUS.driveScan * state.upgrades.drive));
+}
+
+/** The radius a pod can be scooped from, magnet included. */
+export function magnetScoop(state) {
+  return 26 * (1 + BONUS.magnet * state.upgrades.magnet);
 }
 
 /** Price of the next level of `key`, or null when the line is maxed. */

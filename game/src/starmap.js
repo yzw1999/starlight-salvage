@@ -81,6 +81,13 @@ export function drawStarmap(context, state, text) {
     text('?', px(anomaly.x), py(anomaly.y) + 6, 16, 'rgba(224, 170, 255, 0.5)', 'center');
   }
 
+  // Drifting pods as small mint dots, so a far-off scoop can be planned into the leg.
+  for (const pod of state.pods) {
+    if (pod.taken) continue;
+    context.fillStyle = PALETTE.pod;
+    context.fillRect(px(pod.drawX) - 2, py(pod.drawY) - 2, 4, 4);
+  }
+
   for (const planet of state.planets) {
     context.fillStyle = planet.surveyed ? PALETTE.scanRing : planet.color;
     context.beginPath();

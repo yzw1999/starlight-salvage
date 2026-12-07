@@ -12,6 +12,7 @@ export const ACTION_BUY_1 = 32;
 export const ACTION_BUY_2 = 64;
 export const ACTION_BUY_3 = 128;
 export const ACTION_BUY_4 = 256;
+export const ACTION_BUY_5 = 512;
 
 const TURN_LEFT = new Set(['ArrowLeft', 'KeyA']);
 const TURN_RIGHT = new Set(['ArrowRight', 'KeyD']);
@@ -27,6 +28,7 @@ const BUY = [
   { codes: new Set(['Digit2', 'Numpad2']), flag: ACTION_BUY_2 },
   { codes: new Set(['Digit3', 'Numpad3']), flag: ACTION_BUY_3 },
   { codes: new Set(['Digit4', 'Numpad4']), flag: ACTION_BUY_4 },
+  { codes: new Set(['Digit5', 'Numpad5']), flag: ACTION_BUY_5 },
 ];
 
 export function createInput(canvas) {

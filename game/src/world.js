@@ -7,7 +7,7 @@ import {
   ANOMALIES, ASTEROID, DOCK, PLANETS, PRICE, SHIP, STATIONS, SURVEY, WIN_SURVEYED, WORLD, YIELD,
 } from './config.js';
 import {
-  buyUpgrade, cargoCap, damageFactor, fuelMax, hullMax, RESULT_BOUGHT, RESULT_NOT_DOCKED,
+  buyUpgrade, cargoCap, damageFactor, fuelMax, hullMax, magnetScoop, RESULT_BOUGHT, RESULT_NOT_DOCKED,
   speedFactor, surveyRange, thrustFactor, UPGRADES,
 } from './upgrades.js';
 import { makePod, POD_COUNT, resetPods, scoopPods, updatePods } from './pods.js';
@@ -53,7 +53,7 @@ export function createWorld(random) {
   const log = [];
   const state = {
     ship, cargo, planets, stations, anomalies, asteroids, stars, nebulae, log, pods,
-    upgrades: { cargo: 0, tank: 0, plating: 0, drive: 0 },
+    upgrades: { cargo: 0, tank: 0, plating: 0, drive: 0, magnet: 0 },
     mapOpen: false, shopOpen: false,
     credits: 0, earned: 0, surveyed: 0, found: 0, elapsed: 0,
     scanTarget: null, scanProgress: 0, waypoint: null, sellTimer: 0,
@@ -106,6 +106,7 @@ export function createWorld(random) {
     state.upgrades.tank = 0;
     state.upgrades.plating = 0;
     state.upgrades.drive = 0;
+    state.upgrades.magnet = 0;
     log.length = 0;
     for (const star of stars) {
       star.x = random() * WORLD.width;
@@ -323,8 +324,8 @@ export function createWorld(random) {
       if (events & EVENT_SELL) events |= EVENT_DOCK;
     } else state.sellTimer = 0;
 
-    // Salvage pods: scoop when flown through, only into real hold room.
-    const scoop = scoopPods(pods, ship);
+    // Salvage pods: scoop when flown near, only into real hold room; the magnet widens the reach.
+    const scoop = scoopPods(pods, ship, magnetScoop(state));
     if (scoop.pod) {
       const room = cargoCap(state) - cargoTotal();
       const taken = Math.min(scoop.gained, Math.max(0, room));

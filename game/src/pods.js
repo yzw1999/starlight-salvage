@@ -60,14 +60,16 @@ export function updatePods(pods, elapsed) {
 }
 
 /**
- * Scoop any pod the ship is overlapping. Returns { pod, gained } — `pod` is the scooped
- * pod (already marked taken) or null, `gained` the resource units awarded. The caller
- * adds them to the hold: this module never touches cargo.
+ * Scoop any pod the ship is overlapping. `scoop` is the reach radius (the salvage
+ * magnet widens it). Returns { pod, gained } — `pod` is the scooped pod (already marked
+ * taken) or null, `gained` the resource units awarded. The caller adds them to the hold:
+ * this module never touches cargo.
  */
-export function scoopPods(pods, ship) {
+export function scoopPods(pods, ship, scoop) {
+  const reach = scoop + 14;
   for (const pod of pods) {
     if (pod.taken) continue;
-    if (Math.hypot(ship.x - pod.drawX, ship.y - pod.drawY) < POD_SCOOP + 14) {
+    if (Math.hypot(ship.x - pod.drawX, ship.y - pod.drawY) < reach) {
       pod.taken = true;
       return { pod, gained: pod.amount };
     }
