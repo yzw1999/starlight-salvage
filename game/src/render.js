@@ -1,9 +1,11 @@
 // Drawing only: the world's state and the current screen in, pixels out. The camera follows
 // the ship across the sector; the 1280x720 view is scaled to fit the window and centred, the
 // margin filled with the backdrop colour. Flat shapes and canvas text for the HUD, the
-// discovery log and the minimap. Text that holds a number is rebuilt only when the number
-// changes, so a frame allocates nothing.
+// discovery log, the minimap, the shipyard panel and the sector chart. Text that holds a
+// number is rebuilt only when the number changes, so a frame allocates nothing.
 import { FONT, PALETTE, SHIP, VIEW, WORLD } from './config.js';
+import { cargoCap, fuelMax, hullMax, nextPrice, UPGRADES } from './upgrades.js';
+import { drawStarmap } from './starmap.js';
 
 export const SCREEN_TITLE = 'title';
 export const SCREEN_PLAY = 'play';
@@ -15,6 +17,8 @@ const PANEL = { width: 640, top: 150, line: 32, bottom: 76 };
 const LOG_WIDTH = 330;
 const LOG_LINES = 7;
 const MAP = { width: 220, height: 122, x: 20, y: 720 - 142 };
+/** Salvage pods are drawn as squares this half-width, so 18 px total. */
+const POD_HALF = 9;
 
 function cachedLabel(prefix) {
   let value = -1;
@@ -198,6 +202,20 @@ export function createRenderer(canvas) {
     context.fill();
   }
 
+  /** A drifting salvage pod: a small mint container labelled with what is inside. */
+  function drawPod(pod, elapsed) {
+    if (pod.taken) return;
+    const blink = 0.7 + 0.3 * Math.sin(elapsed * 2.2 + pod.phase);
+    context.globalAlpha = blink;
+    context.fillStyle = PALETTE.pod;
+    context.fillRect(pod.drawX - POD_HALF, pod.drawY - POD_HALF, POD_HALF * 2, POD_HALF * 2);
+    context.strokeStyle = PALETTE.podEdge;
+    context.lineWidth = 1.5;
+    context.strokeRect(pod.drawX - POD_HALF, pod.drawY - POD_HALF, POD_HALF * 2, POD_HALF * 2);
+    context.globalAlpha = 1;
+    text(pod.kind[0].toUpperCase(), pod.drawX, pod.drawY + 4, 11, '#0a2418', 'center');
+  }
+
   function drawShip(state, thrusting) {
     const ship = state.ship;
     if (ship.invulnerable === 0 || Math.floor(ship.invulnerable * 10) % 2 === 1) {
@@ -273,6 +291,7 @@ export function createRenderer(canvas) {
     for (const station of state.stations) drawStation(station);
     for (const anomaly of state.anomalies) drawAnomaly(anomaly, state.elapsed);
     for (let i = 0; i < state.asteroids.length; i += 1) drawAsteroid(state.asteroids[i], i);
+    for (const pod of state.pods) drawPod(pod, state.elapsed);
     drawShip(state, thrusting);
   }
 
@@ -287,12 +306,16 @@ export function createRenderer(canvas) {
     context.strokeRect(16, 14, 268, 118);
     text(creditsLabel(state.credits), 30, 24, 24, PALETTE.credit, 'left');
     text('cr', 30 + context.measureText(creditsLabel(state.credits)).width + 6, 30, 16, PALETTE.muted, 'left');
-    text(cargoLabel(`${state.cargo.ore + state.cargo.ice + state.cargo.gas + state.cargo.biomass + state.cargo.relic}/${SHIP.cargoCap}`), 30, 56, 18, PALETTE.cargo, 'left');
+    const capLabel = cargoLabel(`${state.cargo.ore + state.cargo.ice + state.cargo.gas + state.cargo.biomass + state.cargo.relic}/${cargoCap(state)}`);
+    text(capLabel, 30, 56, 18, PALETTE.cargo, 'left');
+    // Upgrade levels, one digit per line, shown only once anything is upgraded.
+    const levels = `${state.upgrades.cargo}${state.upgrades.tank}${state.upgrades.plating}${state.upgrades.drive}`;
+    if (levels !== '0000') text(`fit ${levels}`, 30 + context.measureText(capLabel).width + 12, 56, 14, PALETTE.dim, 'left');
     text('Fuel', 30, 84, 16, PALETTE.muted, 'left');
-    bar(78, 86, 130, 12, ship.fuel / SHIP.fuel, ship.fuel < 20 ? PALETTE.danger : PALETTE.fuel, '#1c2733');
+    bar(78, 86, 130, 12, ship.fuel / fuelMax(state), ship.fuel < 20 ? PALETTE.danger : PALETTE.fuel, '#1c2733');
     text(`${Math.round(ship.fuel)}`, 214, 84, 16, PALETTE.text, 'left');
     text('Hull', 30, 106, 16, PALETTE.muted, 'left');
-    bar(78, 108, 130, 12, Math.max(0, ship.hull) / SHIP.hull, ship.hull < 30 ? PALETTE.danger : PALETTE.hull, '#1c2733');
+    bar(78, 108, 130, 12, Math.max(0, ship.hull) / hullMax(state), ship.hull < 30 ? PALETTE.danger : PALETTE.hull, '#1c2733');
     text(`${Math.max(0, Math.round(ship.hull))}`, 214, 106, 16, PALETTE.text, 'left');
     // Top-right: clock and survey count.
     context.fillStyle = PALETTE.panel;
@@ -352,7 +375,7 @@ export function createRenderer(canvas) {
     context.strokeRect(MAP.x + camera.x * scale, MAP.y + camera.y * scale, VIEW.width * scale, VIEW.height * scale);
     text('KESTREL REACH', MAP.x, MAP.y + MAP.height + 6, 13, PALETTE.muted, 'left');
     // Bottom-centre: the controls, small and out of the way.
-    text('W thrust · A D steer · S brake · click to set course · X clear · P pause', VIEW.width / 2, VIEW.height - 22, 14, PALETTE.dim, 'center');
+    text('W thrust · A D steer · S brake · click sets course · M chart · B shipyard · X clear · P pause', VIEW.width / 2, VIEW.height - 22, 14, PALETTE.dim, 'center');
   }
 
   function drawPanel(title, lines, prompt) {
@@ -370,6 +393,36 @@ export function createRenderer(canvas) {
       text(lines[index], VIEW.width / 2, y + PANEL.top + index * PANEL.line, 21, PALETTE.muted, 'center');
     }
     text(prompt, VIEW.width / 2, y + height - 38, 23, PALETTE.credit, 'center');
+  }
+
+  const SHOP_KEYS = ['cargo', 'tank', 'plating', 'drive'];
+
+  /** The shipyard panel, shown while docked and open: four lines, price green when affordable. */
+  function drawShop(state) {
+    const height = 120 + SHOP_KEYS.length * 46 + 70;
+    const width = 560;
+    const x = (VIEW.width - width) / 2;
+    const y = (VIEW.height - height) / 2;
+    context.fillStyle = PALETTE.panel;
+    context.fillRect(x, y, width, height);
+    context.strokeStyle = PALETTE.panelEdge;
+    context.lineWidth = 1;
+    context.strokeRect(x, y, width, height);
+    context.textBaseline = 'alphabetic';
+    text('SHIPYARD', VIEW.width / 2, y + 52, 34, PALETTE.station, 'center');
+    text(`credits ${state.credits}`, VIEW.width / 2, y + 86, 18, PALETTE.credit, 'center');
+    for (let i = 0; i < SHOP_KEYS.length; i += 1) {
+      const key = SHOP_KEYS[i];
+      const spec = UPGRADES[key];
+      const level = state.upgrades[key];
+      const price = nextPrice(state, key);
+      const affordable = price !== null && state.credits >= price;
+      const right = price === null ? 'MAX' : `${price} cr`;
+      text(`${i + 1}  ${spec.name}`, x + 40, y + 138 + i * 46, 21, PALETTE.text, 'left');
+      text(`lv ${level} · +${key === 'cargo' ? 12 : key === 'tank' ? 30 : key === 'plating' ? 30 : 15}/${key === 'cargo' ? 'hold' : key === 'tank' ? 'tank' : key === 'plating' ? 'hull' : 'thrust'}`, x + 40, y + 162 + i * 46, 14, PALETTE.muted, 'left');
+      text(right, x + width - 40, y + 152 + i * 46, 21, price === null ? PALETTE.dim : affordable ? PALETTE.shopOk : PALETTE.shopPoor, 'right');
+    }
+    text('1–4 buy · B close', VIEW.width / 2, y + height - 26, 18, PALETTE.credit, 'center');
   }
 
   const TITLE_LINES = [
@@ -398,6 +451,12 @@ export function createRenderer(canvas) {
       return;
     }
     drawHud(state);
+    // Overlays: the sector chart hides everything else; the shipyard only shows while docked.
+    if (state.mapOpen) {
+      drawStarmap(context, state, text);
+      return;
+    }
+    if (state.ship.docked && state.shopOpen) drawShop(state);
     if (screen === SCREEN_PAUSED) drawPanel('Paused', PAUSED_LINES, 'Press P to resume');
     else if (screen === SCREEN_OVER) {
       if (state.over === 'win') {

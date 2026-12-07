@@ -89,6 +89,10 @@ export const PALETTE = {
   asteroid: '#8b93a3',
   scanRing: '#7ee787',
   logLine: '#c8d2e0',
+  pod: '#8fe3c0',
+  podEdge: '#c4f2df',
+  shopOk: '#7ee787',
+  shopPoor: '#ff6b6b',
 };
 
 export const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';

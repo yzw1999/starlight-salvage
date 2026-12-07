@@ -56,5 +56,17 @@ export function createAudio() {
       tone(659, 0.16, 'sine', 0.12, 0.14);
       tone(784, 0.3, 'sine', 0.12, 0.28);
     },
+    pod() {
+      tone(740, 0.08, 'square', 0.08);
+      tone(1180, 0.12, 'sine', 0.09, 0.07);
+    },
+    buy() {
+      tone(440, 0.09, 'triangle', 0.12);
+      tone(660, 0.09, 'triangle', 0.12, 0.08);
+      tone(880, 0.18, 'triangle', 0.12, 0.16);
+    },
+    deny() {
+      tone(196, 0.16, 'sawtooth', 0.1);
+    },
   };
 }

@@ -6,6 +6,11 @@
 import {
   ANOMALIES, ASTEROID, DOCK, PLANETS, PRICE, SHIP, STATIONS, SURVEY, WIN_SURVEYED, WORLD, YIELD,
 } from './config.js';
+import {
+  buyUpgrade, cargoCap, damageFactor, fuelMax, hullMax, RESULT_BOUGHT, RESULT_NOT_DOCKED,
+  speedFactor, surveyRange, thrustFactor, UPGRADES,
+} from './upgrades.js';
+import { makePod, POD_COUNT, resetPods, scoopPods, updatePods } from './pods.js';
 
 export const EVENT_HIT = 1;
 export const EVENT_SURVEY = 2;
@@ -14,6 +19,7 @@ export const EVENT_SELL = 8;
 export const EVENT_OVER = 16;
 export const EVENT_ANOMALY = 32;
 export const EVENT_FUEL_LOW = 64;
+export const EVENT_POD = 128;
 
 const STAR_COUNT = 380;
 const NEBULA_COUNT = 9;
@@ -41,10 +47,14 @@ export function createWorld(random) {
   for (let i = 0; i < STAR_COUNT; i += 1) stars.push({ x: 0, y: 0, size: 0, phase: 0 });
   const nebulae = [];
   for (let i = 0; i < NEBULA_COUNT; i += 1) nebulae.push({ x: 0, y: 0, radius: 0, kind: 0 });
+  const pods = [];
+  for (let i = 0; i < POD_COUNT; i += 1) pods.push(makePod());
 
   const log = [];
   const state = {
-    ship, cargo, planets, stations, anomalies, asteroids, stars, nebulae, log,
+    ship, cargo, planets, stations, anomalies, asteroids, stars, nebulae, log, pods,
+    upgrades: { cargo: 0, tank: 0, plating: 0, drive: 0 },
+    mapOpen: false, shopOpen: false,
     credits: 0, earned: 0, surveyed: 0, found: 0, elapsed: 0,
     scanTarget: null, scanProgress: 0, waypoint: null, sellTimer: 0,
     over: null, fuelWarned: false,
@@ -90,6 +100,12 @@ export function createWorld(random) {
     state.sellTimer = 0;
     state.over = null;
     state.fuelWarned = false;
+    state.mapOpen = false;
+    state.shopOpen = false;
+    state.upgrades.cargo = 0;
+    state.upgrades.tank = 0;
+    state.upgrades.plating = 0;
+    state.upgrades.drive = 0;
     log.length = 0;
     for (const star of stars) {
       star.x = random() * WORLD.width;
@@ -122,6 +138,7 @@ export function createWorld(random) {
       rock.spin = (random() - 0.5) * 0.6;
       rock.angle = random() * TAU;
     }
+    resetPods(pods, random, [...planets, ...stations]);
     addLog('Departed Port Meridian. Chart all 9 planets of Kestrel Reach.');
   }
 
@@ -138,13 +155,15 @@ export function createWorld(random) {
   function scanTarget() {
     const speed = speedOf(ship);
     if (speed > SURVEY.maxSpeed) return null;
+    const reach = surveyRange(state);
     for (const planet of planets) {
       if (planet.surveyed) continue;
-      if (dist(ship.x, ship.y, planet.x, planet.y) < planet.radius + SURVEY.range) return { kind: 'planet', body: planet };
+      if (dist(ship.x, ship.y, planet.x, planet.y) < planet.radius + reach) return { kind: 'planet', body: planet };
     }
+    const anomalyReach = 70 + (reach - SURVEY.range);
     for (const anomaly of anomalies) {
       if (anomaly.found) continue;
-      if (dist(ship.x, ship.y, anomaly.x, anomaly.y) < anomaly.radius + 70) return { kind: 'anomaly', body: anomaly };
+      if (dist(ship.x, ship.y, anomaly.x, anomaly.y) < anomaly.radius + anomalyReach) return { kind: 'anomaly', body: anomaly };
     }
     return null;
   }
@@ -155,19 +174,19 @@ export function createWorld(random) {
       body.surveyed = true;
       state.surveyed += 1;
       const resource = body.resource;
-      const room = SHIP.cargoCap - cargoTotal();
+      const room = cargoCap(state) - cargoTotal();
       const taken = Math.min(YIELD[resource], Math.max(0, room));
       cargo[resource] += taken;
       addLog(`Surveyed ${body.name} (${body.type}) — +${taken} ${resource}${room < YIELD[resource] ? ' (hold full)' : ''}.`);
       if (resource === 'ice') {
-        ship.fuel = Math.min(SHIP.fuel, ship.fuel + 35);
+        ship.fuel = Math.min(fuelMax(state), ship.fuel + 35);
         addLog('Melted surface ice — +35 fuel.');
       }
       return EVENT_SURVEY;
     }
     body.found = true;
     state.found += 1;
-    const room = SHIP.cargoCap - cargoTotal();
+    const room = cargoCap(state) - cargoTotal();
     const taken = Math.min(YIELD.relic, Math.max(0, room));
     cargo.relic += taken;
     addLog(`Found ${body.name} — recovered +${taken} relic${taken === 1 ? '' : 's'}.`);
@@ -191,11 +210,11 @@ export function createWorld(random) {
     if (state.over) return events;
     state.elapsed += dt;
 
-    // Steering and thrust.
+    // Steering and thrust. The ion drive multiplies both push and top speed.
     ship.angle += control.turn * SHIP.turn * dt;
     if (control.thrust && ship.fuel > 0) {
-      ship.vx += Math.cos(ship.angle) * SHIP.thrust * dt;
-      ship.vy += Math.sin(ship.angle) * SHIP.thrust * dt;
+      ship.vx += Math.cos(ship.angle) * SHIP.thrust * thrustFactor(state) * dt;
+      ship.vy += Math.sin(ship.angle) * SHIP.thrust * thrustFactor(state) * dt;
       ship.fuel = Math.max(0, ship.fuel - SHIP.fuelDrain * dt);
     }
     if (control.brake) {
@@ -210,9 +229,10 @@ export function createWorld(random) {
     ship.vx *= drag;
     ship.vy *= drag;
     const speed = speedOf(ship);
-    if (speed > SHIP.maxSpeed) {
-      ship.vx = (ship.vx / speed) * SHIP.maxSpeed;
-      ship.vy = (ship.vy / speed) * SHIP.maxSpeed;
+    const topSpeed = SHIP.maxSpeed * speedFactor(state);
+    if (speed > topSpeed) {
+      ship.vx = (ship.vx / speed) * topSpeed;
+      ship.vy = (ship.vy / speed) * topSpeed;
     }
     ship.x += ship.vx * dt;
     ship.y += ship.vy * dt;
@@ -249,7 +269,7 @@ export function createWorld(random) {
       if (rock.y < -40) rock.y += WORLD.height + 80;
       if (rock.y > WORLD.height + 40) rock.y -= WORLD.height + 80;
       if (!harmless && ship.invulnerable === 0 && dist(ship.x, ship.y, rock.x, rock.y) < rock.radius + SHIP.radius) {
-        ship.hull -= ASTEROID.damage;
+        ship.hull -= ASTEROID.damage * damageFactor(state);
         ship.invulnerable = 1.5;
         const away = Math.atan2(ship.y - rock.y, ship.x - rock.x);
         ship.vx += Math.cos(away) * 120;
@@ -264,6 +284,8 @@ export function createWorld(random) {
       }
     }
 
+    // Pods bob even on the title screen so the backdrop stays honest; scooping waits.
+    updatePods(pods, state.elapsed);
     if (harmless) return events;
 
     // Fuel warning, once per dip below 20.
@@ -273,12 +295,12 @@ export function createWorld(random) {
       events |= EVENT_FUEL_LOW;
     } else if (ship.fuel >= 40) state.fuelWarned = false;
 
-    // Docking: refuel, repair, sell cargo.
+    // Docking: refuel, repair, sell cargo — to the upgraded tank and hull ceilings.
     const station = dockedStation();
     ship.docked = station;
     if (station) {
-      if (ship.fuel < SHIP.fuel) ship.fuel = Math.min(SHIP.fuel, ship.fuel + DOCK.refuel * dt);
-      if (ship.hull < SHIP.hull) ship.hull = Math.min(SHIP.hull, ship.hull + 4 * dt);
+      if (ship.fuel < fuelMax(state)) ship.fuel = Math.min(fuelMax(state), ship.fuel + DOCK.refuel * dt);
+      if (ship.hull < hullMax(state)) ship.hull = Math.min(hullMax(state), ship.hull + 4 * dt);
       if (cargoTotal() > 0) {
         state.sellTimer += dt;
         if (state.sellTimer >= DOCK.sellDelay) {
@@ -300,6 +322,16 @@ export function createWorld(random) {
       } else state.sellTimer = 0;
       if (events & EVENT_SELL) events |= EVENT_DOCK;
     } else state.sellTimer = 0;
+
+    // Salvage pods: scoop when flown through, only into real hold room.
+    const scoop = scoopPods(pods, ship);
+    if (scoop.pod) {
+      const room = cargoCap(state) - cargoTotal();
+      const taken = Math.min(scoop.gained, Math.max(0, room));
+      if (taken > 0) cargo[scoop.pod.kind] += taken;
+      addLog(`Scooped a drifting pod — +${taken} ${scoop.pod.kind}${taken < scoop.gained ? ' (hold full)' : ''}.`);
+      events |= EVENT_POD;
+    }
 
     // Surveying: hold still near a body and the scan completes.
     const target = scanTarget();
@@ -329,6 +361,19 @@ export function createWorld(random) {
     return events;
   }
 
+  /**
+   * Try to buy the next level of a shipyard upgrade (`'cargo' | 'tank' | 'plating' | 'drive'`).
+   * Passes the RESULT_* code straight through so the caller can say why a purchase failed;
+   * a successful buy is logged here, where the credits were spent.
+   */
+  function purchase(key) {
+    if (!UPGRADES[key]) return RESULT_NOT_DOCKED;
+    const docked = dockedStation() !== null;
+    const result = buyUpgrade(state, key, docked);
+    if (result === RESULT_BOUGHT) addLog(`Shipyard: ${UPGRADES[key].name} now level ${state.upgrades[key]}.`);
+    return result;
+  }
+
   reset();
-  return { state, reset, step, cargoTotal, nearestStation };
+  return { state, reset, step, cargoTotal, nearestStation, purchase };
 }

@@ -6,6 +6,12 @@
 export const ACTION_CONFIRM = 1;
 export const ACTION_PAUSE = 2;
 export const ACTION_CLEAR_WAYPOINT = 4;
+export const ACTION_MAP = 8;
+export const ACTION_SHOP = 16;
+export const ACTION_BUY_1 = 32;
+export const ACTION_BUY_2 = 64;
+export const ACTION_BUY_3 = 128;
+export const ACTION_BUY_4 = 256;
 
 const TURN_LEFT = new Set(['ArrowLeft', 'KeyA']);
 const TURN_RIGHT = new Set(['ArrowRight', 'KeyD']);
@@ -14,6 +20,14 @@ const BRAKE = new Set(['ArrowDown', 'KeyS']);
 const CONFIRM = new Set(['Space', 'Enter']);
 const PAUSE = new Set(['KeyP', 'Escape']);
 const CLEAR = new Set(['KeyX']);
+const MAP = new Set(['KeyM']);
+const SHOP = new Set(['KeyB']);
+const BUY = [
+  { codes: new Set(['Digit1', 'Numpad1']), flag: ACTION_BUY_1 },
+  { codes: new Set(['Digit2', 'Numpad2']), flag: ACTION_BUY_2 },
+  { codes: new Set(['Digit3', 'Numpad3']), flag: ACTION_BUY_3 },
+  { codes: new Set(['Digit4', 'Numpad4']), flag: ACTION_BUY_4 },
+];
 
 export function createInput(canvas) {
   let turnLeft = false;
@@ -35,7 +49,19 @@ export function createInput(canvas) {
       if (!event.repeat) actions |= ACTION_PAUSE;
     } else if (CLEAR.has(event.code)) {
       if (!event.repeat) actions |= ACTION_CLEAR_WAYPOINT;
-    } else return;
+    } else if (MAP.has(event.code)) {
+      if (!event.repeat) actions |= ACTION_MAP;
+    } else if (SHOP.has(event.code)) {
+      if (!event.repeat) actions |= ACTION_SHOP;
+    } else {
+      for (const buy of BUY) {
+        if (buy.codes.has(event.code)) {
+          if (!event.repeat) actions |= buy.flag;
+          break;
+        }
+      }
+      return;
+    }
     event.preventDefault();
   });
   window.addEventListener('keyup', (event) => {
