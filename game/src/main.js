@@ -8,7 +8,7 @@
 // screenshot pilot does.
 import { BEST_KEY, SHIP, STEP } from './config.js';
 import { createRandom } from './random.js';
-import { createWorld, EVENT_ANOMALY, EVENT_HIT, EVENT_OVER, EVENT_POD, EVENT_SELL, EVENT_SURVEY } from './world.js';
+import { createWorld, EVENT_ANOMALY, EVENT_FUEL_LOW, EVENT_HIT, EVENT_OVER, EVENT_POD, EVENT_SELL, EVENT_SURVEY } from './world.js';
 import {
   ACTION_BUY_1, ACTION_BUY_2, ACTION_BUY_3, ACTION_BUY_4, ACTION_BUY_5, ACTION_CLEAR_WAYPOINT,
   ACTION_CONFIRM, ACTION_MAP, ACTION_PAUSE, ACTION_SHOP, createInput,
@@ -174,6 +174,7 @@ function runGame() {
     if (events & EVENT_SURVEY) audio.scan();
     if (events & EVENT_ANOMALY) audio.scan();
     if (events & EVENT_POD) audio.pod();
+    if (events & EVENT_FUEL_LOW) audio.warn();
     if (events & EVENT_SELL) audio.sell();
     if (events & EVENT_HIT) {
       audio.hit();

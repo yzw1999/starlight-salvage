@@ -68,5 +68,9 @@ export function createAudio() {
     deny() {
       tone(196, 0.16, 'sawtooth', 0.1);
     },
+    warn() {
+      tone(330, 0.14, 'square', 0.1);
+      tone(262, 0.2, 'square', 0.1, 0.16);
+    },
   };
 }

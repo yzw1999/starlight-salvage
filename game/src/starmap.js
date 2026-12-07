@@ -125,4 +125,26 @@ export function drawStarmap(context, state, text) {
   }
   text(`${state.surveyed}/9 surveyed · ${state.found}/3 anomalies · M to close`, VIEW.width / 2, y0 - 12, 14, PALETTE.muted, 'center');
   text('KESTREL REACH — SECTOR CHART', VIEW.width / 2, y0 - 34, 20, PALETTE.text, 'center');
+
+  // The legend, bottom-left of the chart: what each mark on the plot means.
+  const legendX = x0 + 18;
+  const legendY = y0 + chartHeight - 24 - LEGEND_ROWS.length * 20;
+  text('LEGEND', legendX, legendY - 12, 14, PALETTE.muted, 'left');
+  for (let i = 0; i < LEGEND_ROWS.length; i += 1) {
+    const row = LEGEND_ROWS[i];
+    context.fillStyle = row.color;
+    context.beginPath();
+    context.arc(legendX + 6, legendY + i * 20 - 4, 4, 0, TAU);
+    context.fill();
+    text(row.label, legendX + 18, legendY + i * 20, 13, PALETTE.muted, 'left');
+  }
 }
+
+/** One legend row per chart mark, in the order the plot draws them. */
+const LEGEND_ROWS = [
+  { color: PALETTE.pod, label: 'salvage pod' },
+  { color: PALETTE.anomaly, label: 'unfound anomaly (?)' },
+  { color: PALETTE.station, label: 'station (square)' },
+  { color: PALETTE.ship, label: 'your ship (arrow)' },
+  { color: PALETTE.scanRing, label: 'surveyed planet ✓' },
+];
