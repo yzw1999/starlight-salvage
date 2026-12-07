@@ -42,6 +42,13 @@ try {
     join(out, 'dossier.json'),
     buildDossier(out, caps),
   );
+  // A short run summary on stdout, so whoever runs this sees what was handed in without
+  // opening the output directory: the dossier's size and how many screenshots went with it.
+  const dossierBytes = lstatSync(join(out, 'dossier.json')).size;
+  const shots = existsSync(join(here, 'screenshots'))
+    ? readdirSync(join(here, 'screenshots')).filter((f) => !f.startsWith('.')).length
+    : 0;
+  console.log(`dossier.json written (${dossierBytes} bytes) with ${shots} screenshots; the game and the dossier are in ${out}`);
 } catch (err) {
   if (!(err instanceof DossierError)) throw err;
   // buildDossier stops at its first refusal; print every one, each path with the cap it is over, and exit 1. The

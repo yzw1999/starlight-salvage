@@ -216,6 +216,42 @@ export function createRenderer(canvas) {
     text(pod.kind[0].toUpperCase(), pod.drawX, pod.drawY + 4, 11, '#0a2418', 'center');
   }
 
+  /**
+   * A compass arrow around the ship pointing at the nearest uncollected pod, with the
+   * distance. Pods drift anywhere in the sector and the camera only shows part of it, so
+   * without this the salvage that matters is often just off-screen.
+   */
+  function drawPodCompass(state) {
+    const ship = state.ship;
+    let best = null;
+    let bestDist = Infinity;
+    for (const pod of state.pods) {
+      if (pod.taken) continue;
+      const d = Math.hypot(pod.drawX - ship.x, pod.drawY - ship.y);
+      if (d < bestDist) { bestDist = d; best = pod; }
+    }
+    if (!best || bestDist < 260) return;
+    const angle = Math.atan2(best.drawY - ship.y, best.drawX - ship.x);
+    const ring = SHIP.radius + 34;
+    const ax = ship.x + Math.cos(angle) * ring;
+    const ay = ship.y + Math.sin(angle) * ring;
+    context.save();
+    context.translate(ax, ay);
+    context.rotate(angle);
+    context.globalAlpha = 0.85;
+    context.fillStyle = PALETTE.pod;
+    context.beginPath();
+    context.moveTo(9, 0);
+    context.lineTo(-5, -5);
+    context.lineTo(-5, 5);
+    context.closePath();
+    context.fill();
+    context.restore();
+    context.globalAlpha = 1;
+    context.textBaseline = 'alphabetic';
+    text(`${best.kind} ${Math.round(bestDist)}`, ax, ay - 10, 12, PALETTE.podEdge, 'center');
+  }
+
   function drawShip(state, thrusting) {
     const ship = state.ship;
     if (ship.invulnerable === 0 || Math.floor(ship.invulnerable * 10) % 2 === 1) {
@@ -293,6 +329,7 @@ export function createRenderer(canvas) {
     for (let i = 0; i < state.asteroids.length; i += 1) drawAsteroid(state.asteroids[i], i);
     for (const pod of state.pods) drawPod(pod, state.elapsed);
     drawShip(state, thrusting);
+    drawPodCompass(state);
   }
 
   function drawHud(state) {
@@ -376,6 +413,13 @@ export function createRenderer(canvas) {
     text('KESTREL REACH', MAP.x, MAP.y + MAP.height + 6, 13, PALETTE.muted, 'left');
     // Bottom-centre: the controls, small and out of the way.
     text('W thrust · A D steer · S brake · click sets course · M chart · B shipyard · X clear · P pause', VIEW.width / 2, VIEW.height - 22, 14, PALETTE.dim, 'center');
+    // Docked banner: the station does its work silently, so say what is happening.
+    if (ship.docked) {
+      const lines = [];
+      if (ship.fuel < fuelMax(state)) lines.push('refuelling');
+      if (ship.hull < hullMax(state)) lines.push('repairing');
+      text(`DOCKED at ${ship.docked.name}${lines.length > 0 ? ` — ${lines.join(' · ')}` : ''} — B shipyard`, VIEW.width / 2, 30, 15, PALETTE.station, 'center');
+    }
   }
 
   function drawPanel(title, lines, prompt) {
@@ -429,10 +473,26 @@ export function createRenderer(canvas) {
     'Chart all 9 planets of the Kestrel Reach sector.',
     'Thrust with W, steer with A D — or click anywhere to set a course.',
     'Drift slowly near a planet to survey it. Dock at stations to refuel and sell.',
-    'Ice melts into fuel. Asteroids hurt. Survey everything to win.',
+    'Scoop the drifting pods on the way. Ice melts into fuel. Survey everything to win.',
     '',
   ];
   const PAUSED_LINES = ['The sector will wait for you.'];
+
+  /** The paused panel doubles as a status readout: the run's numbers at a glance. */
+  function pausedLines(state) {
+    return [
+      PAUSED_LINES[0],
+      `${formatTime(state.elapsed)} · ${state.credits} cr in hand · ${state.earned} cr earned`,
+      `${state.surveyed}/9 planets surveyed · ${state.found}/3 anomalies found · ${remainingPodsLabel(state)} pods adrift`,
+    ];
+  }
+
+  /** How many pods are still floating; the label hides the count once all are scooped. */
+  function remainingPodsLabel(state) {
+    let count = 0;
+    for (const pod of state.pods) if (!pod.taken) count += 1;
+    return count;
+  }
   const OVER_LINES = ['', '', ''];
 
   /** Paint one frame: the sector, then the HUD or a panel for the screen the game is on. */
@@ -457,7 +517,7 @@ export function createRenderer(canvas) {
       return;
     }
     if (state.ship.docked && state.shopOpen) drawShop(state);
-    if (screen === SCREEN_PAUSED) drawPanel('Paused', PAUSED_LINES, 'Press P to resume');
+    if (screen === SCREEN_PAUSED) drawPanel('Paused', pausedLines(state), 'Press P to resume');
     else if (screen === SCREEN_OVER) {
       if (state.over === 'win') {
         OVER_LINES[0] = finalLabel(state.earned);
